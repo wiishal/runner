@@ -14,7 +14,6 @@ let frame = 0;
 let scrollOffset = 0;
 let currentLevel = 1;
 
-
 class Platform {
   constructor(x, y, width, height) {
     this.position = { x, y };
@@ -23,10 +22,24 @@ class Platform {
   }
 
   draw() {
-    ctx.fillStyle = "brown";
     ctx.fillRect(this.position.x, this.position.y, this.width, this.height);
   }
 }
+const gameLevels = {
+  1: {
+    platforms: [
+      new Platform(300, 750, 300, 20),
+      new Platform(600, 500, 300, 20),
+      new Platform(1200, 500, 300, 20),
+      new Platform(1400, 700, 300, 20),
+      new Platform(1600, 800, 300, 20),
+      new Platform(1800, 500, 300, 20),
+      new Platform(2000, 900, 300, 20),
+    ],
+  },
+};
+const currentLevelData = gameLevels[currentLevel];
+
 class Player {
   constructor() {
     this.position = {
@@ -45,6 +58,7 @@ class Player {
     this.onGround = false;
     this.frameX = 0;
     this.state = "idle";
+    this.isjumping = false;
     this.animations = {
       idle: { row: 0, frame: 4 },
       jump: { row: 1, frame: 5 },
@@ -98,14 +112,33 @@ class Player {
     this.position.x += this.velocity.x;
 
     // Y movement
-    if (this.position.y + this.velocity.y + 100 >= canvas.height) {
-      this.position.y = canvas.height - 100;
-      this.velocity.y = 0;
-      this.onGround = true;
-    } else {
-      this.position.y += this.velocity.y;
-      this.onGround = false;
-    }
+    currentLevelData.platforms.forEach((platform) => {
+      const playerBottom = this.position.y + 100;
+      const nextBottom = playerBottom + this.velocity.y;
+
+      const playerRight = this.position.x + 100;
+      const playerLeft = this.position.x;
+
+      const platformTop = platform.position.y;
+      const platformLeft = platform.position.x;
+      const platformRight = platform.position.x + platform.width;
+
+      // check collision ONLY when falling
+      if (
+        playerBottom <= platformTop &&
+        nextBottom >= platformTop &&
+        playerRight > platformLeft &&
+        playerLeft < platformRight
+      ) {
+        this.velocity.y = 0;
+        this.position.y = platformTop - 100;
+        this.onGround = true;
+      }
+    });
+
+    this.position.y += this.velocity.y;
+
+    // ✅ SAFETY: prevent falling forever
 
     if (!this.onGround) {
       this.state = this.velocity.y < 0 ? "jump" : "fall";
@@ -118,6 +151,12 @@ class Player {
     // reset horizontal velocity AFTER state check
     this.velocity.x = 0;
 
+    // prevent falling through the floor
+    if (this.position.y + 100 >= canvas.height) {
+      this.position.y = canvas.height - 100;
+      this.velocity.y = 0;
+      this.onGround = true;
+    }
     // animation
     if (frame % staggerFrames === 0) {
       this.frameX++;
@@ -141,25 +180,11 @@ const keys = {
   ArrowDown: {
     pressed: false,
   },
-};
-const gameLevels = {
-  1: {
-    platforms: [
-      new Platform(300, 650, 200, 20),
-      new Platform(600, 500, 200, 20),
-      new Platform(1200, 500, 200, 20),
-      new Platform(1400, 700, 200, 20),
-      new Platform(1600, 800, 200, 20),
-      new Platform(1800, 500, 200, 20),
-      new Platform(2000, 900, 200, 20),
-    ],
+  Space: {
+    pressed: false,
   },
 };
-
-
 const player = new Player();
-const currentLevelData = gameLevels[currentLevel];
-
 
 function animate() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -172,10 +197,8 @@ function animate() {
   // detecting key presses
   if (keys.ArrowRight.pressed) {
     if (player.position.x < 400) {
-      // move player normally
       player.velocity.x = player.speed;
     } else {
-      // stop player, move world
       scrollOffset += player.speed;
       currentLevelData.platforms.forEach((p) => (p.position.x -= player.speed));
     }
@@ -186,16 +209,13 @@ function animate() {
       player.velocity.x = -player.speed;
     } else if (scrollOffset > 0) {
       scrollOffset -= player.speed;
-      currentLevelData.platforms.forEach((platform) => {
-        platform.position.x += player.speed;
-      });
+      currentLevelData.platforms.forEach((p) => (p.position.x += player.speed));
     }
   }
-
-  if (keys.ArrowUp.pressed && player.onGround) {
+  if (keys.Space.pressed && player.onGround) {
     player.velocity.y = -player.jumpStrength;
+    player.onGround = false;
   }
-
   frame++;
   requestAnimationFrame(animate);
 }
@@ -225,6 +245,10 @@ window.addEventListener("keydown", function (e) {
     case "KeyE":
       player.state = "emote";
       break;
+
+    case "Space":
+      keys.Space.pressed = true;
+      break;
   }
 });
 
@@ -245,8 +269,8 @@ window.addEventListener("keyup", function (e) {
     case "ArrowDown":
       keys.ArrowDown.pressed = false;
       break;
-
-    case " ":
+    case "Space":
+      keys.Space.pressed = false;
       break;
   }
 });
